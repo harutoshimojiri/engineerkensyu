@@ -1,57 +1,50 @@
-require 'sinatra'
-require 'sinatra/reloader'
-class TrainRoute
-  def initialize(name)
-    @name = name
-  end
-  def show_name
-    puts "#{@name}のデータを作成しました"
-  end
-end
+require 'webrick'
+require 'json'
 
-route1 = TrainRoute.new("山手線")
-route1.show_name
+PORT = 4567
+BASE_DIR = File.dirname(__FILE__)
 
-# 路線を管理するクラス（ProgateのMenuクラスと同じ考え方）
-class TrainRoute
-  attr_accessor :name, :direction, :congestion_data
+# サーバーの設定
+server = WEBrick::HTTPServer.new(
+  Port: PORT, 
+  DocumentRoot: BASE_DIR
+)
 
-  def initialize(name, direction, congestion_data)
-    @name = name
-    @direction = direction
-    @congestion_data = congestion_data
-  end
-
-  # 混雑状況を表示するメソッド
-  def show_status(time_slot)
-    puts "--- #{@name} (#{@direction})：#{time_slot}の状況 ---"
-    
-    # 1号車から11号車までを順番に表示
-    @congestion_data[time_slot].each do |number, status|
-      puts "#{number}号車：#{status}"
-    end
+# 1. トップページ (index.html) を表示する設定
+server.mount_proc('/') do |req, res|
+  if req.path == '/'
+    res.status = 200
+    res['Content-Type'] = 'text/html; charset=utf-8'
+    res.body = File.read(File.join(BASE_DIR, 'index.html'))
+  else
+    # /style.css など、ファイル名でアクセスされた場合は404にしてWEBrickの標準機能に任せる
+    res.status = 404
   end
 end
 
-# 山手線外回りのデータ（まずは朝の分だけ作成）
-yamanote_outer_data = {
-  "朝" => {
-    1 => "ストレスマックス",
-    2 => "ストレス",
-    3 => "耐え",
-    4 => "ストレス",
-    5 => "耐え",
-    6 => "余裕",
-    7 => "余裕",
-    8 => "耐え",
-    9 => "ストレス",
-    10 => "ストレスマックス",
-    11 => "余裕"
-  }
-}
+# 2. 計算ロジック
+server.mount_proc('/calculate') do |req, res|
+  body = JSON.parse(req.body)
+  hh, mm = body['train'].split(':').map(&:to_i)
+  train_min = hh * 60 + mm
+  
+  walk_min = body['walk_min'].to_i
+  task_min = body['tasks'].sum { |t| t['min'].to_i }
+  
+  start_min = train_min - walk_min - task_min
+  sh = (start_min / 60) % 24
+  sm = start_min % 60
 
-# インスタンスの作成
-yamanote_outer = TrainRoute.new("山手線", "外回り", yamanote_outer_data)
+  res['Content-Type'] = 'application/json'
+  res.body = JSON.generate({
+    ok: true,
+    start_time: format('%02d:%02d', sh, sm),
+    total_min: walk_min + task_min
+  })
+end
 
-# 実行して確認
-yamanote_outer.show_status("朝")
+# ★ ここが重要！ style.css を読み込めるようにする魔法の1行
+server.mount('/style.css', WEBrick::HTTPServlet::FileHandler, File.join(BASE_DIR, 'style.css'))
+
+trap('INT') { server.shutdown }
+server.start

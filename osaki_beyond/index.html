@@ -1,43 +1,88 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>OSAKI BEYOND - 大崎駅混雑ナビ</title>
+  <meta charset="UTF-8"><title>朝の逆算タイマー</title>
   <link rel="stylesheet" href="style.css">
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@800&family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
 </head>
 <body>
+  <div class="page">
+    <header class="header"><h1 class="header-title">何時に起きる？</h1></header>
 
-  <header>
-    <h1>OSAKI BEYOND</h1>
-    <p>大崎駅：山手線（外回り） 朝ラッシュ</p>
-  </header>
+    <main>
+      <section class="card">
+        <div class="input-row">
+          <div class="input-group">
+            <div class="card-label">🚃 電車の時刻</div>
+            <input type="time" id="train-time" value="08:00" onchange="calculate()">
+          </div>
+          <div class="input-group">
+            <div class="card-label">🚶 徒歩(分)</div>
+            <input type="number" id="walk-time" value="10" min="0" oninput="calculate()">
+          </div>
+        </div>
+      </section>
 
-  <main>
-    <div class="car-card stress-max">
-      <div class="car-info">
-        <span class="car-number">1号車</span>
-        <span class="status">ストレスマックス</span>
-      </div>
-      <p class="advice">階段の真ん前で非常に混雑します。避けるのが無難です。</p>
-    </div>
+      <section class="result-card">
+        <div class="card-label">START TIME</div>
+        <div id="result-time" class="result-time">--:--</div>
+        <div id="result-sub" class="result-sub">時刻を入力してください</div>
+      </section>
 
-    <div class="car-card tae">
-      <div class="car-info">
-        <span class="car-number">2号車</span>
-        <span class="status">耐え</span>
-      </div>
-      <p class="advice">混んでいますが、つり革は掴めるレベルです。</p>
-    </div>
+      <section class="card">
+        <div class="card-label">朝やること</div>
+        <div id="task-list"></div>
+        <div class="add-task-form">
+          <input type="text" id="new-task-name" placeholder="新しいタスク">
+          <input type="number" id="new-task-min" value="10" style="width: 70px;">
+          <button class="btn-add" onclick="addTask()">追加</button>
+        </div>
+      </section>
+    </main>
+  </div>
 
-    <div class="car-card yoyu">
-      <div class="car-info">
-        <span class="car-number">11号車</span>
-        <span class="status">余裕</span>
-      </div>
-      <p class="advice">一番端なので歩きますが、比較的空いています。</p>
-    </div>
-  </main>
+  <script>
+    let tasks = [{name: '朝ごはん', min: 20}, {name: 'シャワー', min: 20}];
 
+    function renderTasks() {
+      const list = document.getElementById('task-list');
+      list.innerHTML = tasks.map((t, i) => `
+        <div class="task-item">
+          <span>${t.name}</span>
+          <span>${t.min}分 <button onclick="removeTask(${i})" style="background:none; border:none; color:red; cursor:pointer;">✕</button></span>
+        </div>
+      `).join('');
+      calculate();
+    }
+
+    function addTask() {
+      const name = document.getElementById('new-task-name').value;
+      const min = parseInt(document.getElementById('new-task-min').value);
+      if (name) {
+        tasks.push({name, min});
+        document.getElementById('new-task-name').value = '';
+        renderTasks();
+      }
+    }
+
+    function removeTask(i) { tasks.splice(i, 1); renderTasks(); }
+
+    async function calculate() {
+      const train = document.getElementById('train-time').value;
+      const walk = document.getElementById('walk-time').value;
+      
+      const res = await fetch('/calculate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ train, walk_min: walk, tasks })
+      });
+      const data = await res.json();
+      if (data.ok) {
+        document.getElementById('result-time').textContent = data.start_time;
+        document.getElementById('result-sub').textContent = `準備合計: ${data.total_min}分`;
+      }
+    }
+    window.onload = renderTasks;
+  </script>
 </body>
 </html>
